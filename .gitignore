@@ -369,3 +369,8 @@ FodyWeavers.xsd
 Dumps/
 
 imgui.ini
+# Build output
+/build/
+
+# 3D model resources
+!/resources/**/*.obj
