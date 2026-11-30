@@ -218,6 +218,9 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="externals\imgui\imstb_textedit.h" />
     <ClInclude Include="externals\imgui\imstb_truetype.h" />
     <ClInclude Include="src\Engine\Input\Input.h" />
+    <ClInclude Include="src\Engine\Sprite\Sprite.h" />
+    <ClInclude Include="src\Engine\Sprite\SpriteCommon.h" />
+    <ClInclude Include="src\Engine\Texture\TextureManager.h" />
     <ClInclude Include="src\Engine\Window\Window.h" />
   </ItemGroup>
   <ItemGroup>

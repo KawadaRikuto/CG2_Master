@@ -1,3 +1,6 @@
+#include "Engine/Sprite/Sprite.h"
+#include "Engine/Sprite/SpriteCommon.h"
+#include "Engine/Texture/TextureManager.h"
 #pragma warning(push)
 // C4023の警告をみなかったことにする
 #pragma warning(disable: 4023)
@@ -772,7 +775,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	ComPtr<ID3D12Device> device = directX.GetDevice();
 	ComPtr<ID3D12GraphicsCommandList> commandList = directX.GetCommandList();
 	ComPtr<ID3D12DescriptorHeap> rtvDescriptorHeap = directX.GetRTVDescriptorHeap();
-	ComPtr<ID3D12DescriptorHeap> srvDescriptorHeap = CreateDescriptorHeap(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 4, true);
+	ComPtr<ID3D12DescriptorHeap> srvDescriptorHeap = CreateDescriptorHeap(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, true);
 	HRESULT hr = S_OK;
 
 	ComPtr<IDxcUtils> dxcUtils;
@@ -883,6 +886,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	}
 
 	ComPtr<ID3D12PipelineState> graphicsPipelineState;
+	SpriteCommon spriteCommon;
 	if (msg.message != WM_QUIT) {
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC graphicsPipelineStateDesc{};
 		graphicsPipelineStateDesc.pRootSignature = rootSignature.Get();
@@ -905,6 +909,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		graphicsPipelineStateDesc.SampleMask = D3D12_DEFAULT_SAMPLE_MASK;
 		hr = device->CreateGraphicsPipelineState(&graphicsPipelineStateDesc, IID_PPV_ARGS(graphicsPipelineState.GetAddressOf()));
 		assert(SUCCEEDED(hr));
+		spriteCommon.Initialize(device.Get(), graphicsPipelineStateDesc);
 	}
 
 	D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
@@ -1037,83 +1042,12 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 	device->CreateDepthStencilView(depthStencilResource.Get(), &dsvDesc, dsvHandle);
 
-	ComPtr<ID3D12Resource> vertexResourceSprite = CreateBufferResource(device.Get(), sizeof(VertexData) * 4);
-
-	D3D12_VERTEX_BUFFER_VIEW vertexBufferViewSprite{};
-	vertexBufferViewSprite.BufferLocation = vertexResourceSprite->GetGPUVirtualAddress();
-	vertexBufferViewSprite.SizeInBytes = sizeof(VertexData) * 4;
-	vertexBufferViewSprite.StrideInBytes = sizeof(VertexData);
-
-	VertexData* vertexDataSprite = nullptr;
-	vertexResourceSprite->Map(0, nullptr, reinterpret_cast<void**>(&vertexDataSprite));
-
-	vertexDataSprite[0].position = { 0.0f, 360.0f, 0.0f, 1.0f };
-	vertexDataSprite[0].texcoord = { 0.0f, 1.0f };
-	vertexDataSprite[1].position = { 0.0f, 0.0f, 0.0f, 1.0f };
-	vertexDataSprite[1].texcoord = { 0.0f, 0.0f };
-	vertexDataSprite[2].position = { 640.0f, 360.0f, 0.0f, 1.0f };
-	vertexDataSprite[2].texcoord = { 1.0f, 1.0f };
-
-	vertexDataSprite[3].position = { 640.0f, 0.0f, 0.0f, 1.0f };
-	vertexDataSprite[3].texcoord = { 1.0f, 0.0f };
-
-	for (uint32_t i = 0; i < 4; ++i) {
-		vertexDataSprite[i].normal = { 0.0f, 0.0f, -1.0f };
-	}
-	vertexResourceSprite->Unmap(0, nullptr);
-
-	ComPtr<ID3D12Resource> transformationMatrixResourceSprite = CreateBufferResource(device.Get(), sizeof(TransformationMatrix));
-	TransformationMatrix* transformationMatrixDataSprite = nullptr;
-	transformationMatrixResourceSprite->Map(0, nullptr, reinterpret_cast<void**>(&transformationMatrixDataSprite));
-	transformationMatrixDataSprite->WVP = MakeIdentity4x4();
-	transformationMatrixDataSprite->World = MakeIdentity4x4();
-
-	Transform transformSprite{ { 1.0f, 1.0f, 1.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f } };
-
-	// UVTransform用
-	Transform uvTransformSprite{
-		{ 1.0f, 1.0f, 1.0f },
-		{ 0.0f, 0.0f, 0.0f },
-		{ 0.0f, 0.0f, 0.0f }
-	};
-
-	const uint32_t descriptorSizeSRV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-	const uint32_t descriptorSizeRTV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-	const uint32_t descriptorSizeDSV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-
-	GetCPUDescriptorHandle(rtvDescriptorHeap.Get(), descriptorSizeRTV, 0);
-
-	ComPtr<ID3D12Resource> materialResourceSprite = CreateBufferResource(device.Get(), sizeof(Material));
-	Material* materialDataSprite = nullptr;
-	materialResourceSprite->Map(0, nullptr, reinterpret_cast<void**>(&materialDataSprite));
-	materialDataSprite->color = { 1.0f, 1.0f, 1.0f, 1.0f };
-	materialDataSprite->enableLighting = false;
-	materialDataSprite->uvTransform = MakeIdentity4x4();
-
 	ComPtr<ID3D12Resource> directionalLightResource = CreateBufferResource(device.Get(), sizeof(DirectionalLight));
 	DirectionalLight* directionalLightData = nullptr;
 	directionalLightResource->Map(0, nullptr, reinterpret_cast<void**>(&directionalLightData));
 	directionalLightData->color = { 1.0f, 1.0f, 1.0f, 1.0f };
 	directionalLightData->direction = { 0.0f, -1.0f, 0.0f };
 	directionalLightData->intensity = 1.0f;
-
-	ComPtr<ID3D12Resource> indexResourceSprite = CreateBufferResource(device.Get(), sizeof(uint32_t) * 6);
-
-	D3D12_INDEX_BUFFER_VIEW indexBufferViewSprite{};
-
-	indexBufferViewSprite.BufferLocation = indexResourceSprite->GetGPUVirtualAddress();
-	indexBufferViewSprite.SizeInBytes = static_cast<UINT>(sizeof(uint32_t) * 6);
-	indexBufferViewSprite.Format = DXGI_FORMAT_R32_UINT;
-
-	uint32_t* indexDataSprite = nullptr;
-	indexResourceSprite->Map(0, nullptr, reinterpret_cast<void**>(&indexDataSprite));
-	indexDataSprite[0] = 0;
-	indexDataSprite[1] = 1;
-	indexDataSprite[2] = 2;
-	indexDataSprite[3] = 1;
-	indexDataSprite[4] = 3;
-	indexDataSprite[5] = 2;
-
 
 	ComPtr<IXAudio2> xaudio2;
 	IXAudio2MasteringVoice* masteringVoice = nullptr;
@@ -1135,6 +1069,27 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	input->Initialize(&window);
 
 
+
+	TextureManager textureManager;
+	textureManager.Initialize(device.Get(), commandList.Get(), srvDescriptorHeap.Get(),
+		LoadTexture, CreateTextureResource, UploadTextureData, 2);
+	Sprite sprite1, sprite2, sprite3;
+	const float screenWidth = static_cast<float>(kClientWidth);
+	const float screenHeight = static_cast<float>(kClientHeight);
+	float position1[2] = { 30.0f, 30.0f };
+	float position2[2] = { screenWidth - 230.0f, 30.0f };
+	float position3[2] = { 30.0f, 300.0f };
+	float crop[4] = {};
+	if (msg.message != WM_QUIT) {
+		sprite1.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
+		sprite2.Initialize(device.Get(), &textureManager, "resources/monsterBall.png", CreateBufferResource);
+		sprite3.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
+		sprite1.SetSize({ 200.0f, 200.0f });
+		sprite2.SetSize({ 200.0f, 200.0f });
+		sprite3.SetSize({ 200.0f, 200.0f });
+		crop[0] = crop[2] = static_cast<float>(sprite3.GetTextureWidth()) * 0.5f;
+		crop[1] = crop[3] = static_cast<float>(sprite3.GetTextureHeight()) * 0.5f;
+	}
 
 	DebugCamera debugCamera;
 	debugCamera.Initialize(kClientWidth, kClientHeight, hwnd);
@@ -1166,11 +1121,13 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		ImGui::Text("Rotate: Arrow Q/E or Right Mouse Drag");
 		ImGui::End();
 
-		ImGui::Begin("Sprite Settings");
-		ImGui::DragFloat3("translateSprite", &transformSprite.translate.x, 1.0f);
-		ImGui::DragFloat2("UVTranslate", &uvTransformSprite.translate.x, 0.01f, -10.0f, 10.0f);
-		ImGui::DragFloat2("UVScale", &uvTransformSprite.scale.x, 0.01f, -10.0f, 10.0f);
-		ImGui::SliderAngle("UVRotate", &uvTransformSprite.rotate.z);
+		ImGui::Begin("Sprite Controller");
+		ImGui::DragFloat2("Sprite 1 Position", position1, 1.0f);
+		ImGui::DragFloat2("Sprite 2 Position", position2, 1.0f);
+		ImGui::DragFloat2("Sprite 3 Position", position3, 1.0f);
+		ImGui::DragFloat4("Texture Rect", crop, 1.0f);
+		ImGui::Text("Sprite Count: 3");
+		ImGui::Text("Loaded Sprite Textures: %u", static_cast<unsigned int>(textureManager.GetTextureCount()));
 		ImGui::End();
 #endif
 
@@ -1188,22 +1145,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		wvpData->World = worldMatrix;
 		// 回転
 		//transform.rotate.y += 0.0025f;
-
-		// 2Dスプライトの行列更新
-		Matrix4x4 worldMatrixSprite = MakeAffineMatrix(transformSprite.scale, transformSprite.rotate, transformSprite.translate);
-		Matrix4x4 viewMatrixSprite = MakeIdentity4x4();
-		Matrix4x4 projectionMatrixSprite = MakeOrthographicMatrix(0.0f, 0.0f, static_cast<float>(kClientWidth), static_cast<float>(kClientHeight), 0.0f, 100.0f);
-		Matrix4x4 worldViewProjectionMatrixSprite = Multiply(worldMatrixSprite, Multiply(viewMatrixSprite, projectionMatrixSprite));
-		transformationMatrixDataSprite->WVP = worldViewProjectionMatrixSprite;
-		transformationMatrixDataSprite->World = worldMatrixSprite;
-
-		// UVTransform行列更新
-		Matrix4x4 uvTransformMatrix = MakeAffineMatrix(
-			uvTransformSprite.scale,
-			uvTransformSprite.rotate,
-			uvTransformSprite.translate
-		);
-		materialDataSprite->uvTransform = uvTransformMatrix;
 
 		ID3D12DescriptorHeap* descriptorHeaps[] = { srvDescriptorHeap.Get() };
 		commandList->SetDescriptorHeaps(1, descriptorHeaps);
@@ -1225,12 +1166,18 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		commandList->DrawInstanced(UINT(modelData.vertices.size()), 1, 0, 0);
 
 		// 2. 2Dスプライトの描画
-		/*commandList->IASetVertexBuffers(0, 1, &vertexBufferViewSprite);
-		commandList->IASetIndexBuffer(&indexBufferViewSprite);
-		commandList->SetGraphicsRootConstantBufferView(0, materialResourceSprite->GetGPUVirtualAddress());
-		commandList->SetGraphicsRootConstantBufferView(1, transformationMatrixResourceSprite->GetGPUVirtualAddress());
-		commandList->SetGraphicsRootDescriptorTable(2, textureSrvHandleGPU);
-		commandList->DrawIndexedInstanced(6, 1, 0, 0, 0);*/
+		sprite1.SetPosition({ position1[0], position1[1] });
+		sprite2.SetPosition({ position2[0], position2[1] });
+		sprite3.SetPosition({ position3[0], position3[1] });
+		sprite3.SetTextureRect({ crop[0], crop[1] }, { crop[2], crop[3] });
+		sprite1.Update(screenWidth, screenHeight);
+		sprite2.Update(screenWidth, screenHeight);
+		sprite3.Update(screenWidth, screenHeight);
+		spriteCommon.PreDraw(commandList.Get());
+		commandList->SetGraphicsRootConstantBufferView(3, directionalLightResource->GetGPUVirtualAddress());
+		sprite1.Draw(commandList.Get());
+		sprite2.Draw(commandList.Get());
+		sprite3.Draw(commandList.Get());
 
 		// 数字のキーが押されたら
 		if (input->TriggerKey(DIK_0)) {

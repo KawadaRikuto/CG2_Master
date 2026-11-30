@@ -16,6 +16,12 @@
     <Filter Include="imgui">
       <UniqueIdentifier>{86c17972-100b-4e44-a87f-3bd15b276169}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\Engine\Texture">
+      <UniqueIdentifier>{d55e96a6-d4d6-4347-94ae-69b2f0eaea12}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Engine\Sprite">
+      <UniqueIdentifier>{4eea1fc6-4167-47d8-ab13-3a0eb53a6981}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
@@ -99,6 +105,15 @@
     </ClInclude>
     <ClInclude Include="src\Engine\Graphics\DirectXCommon.h">
       <Filter>src\Engine\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Sprite\SpriteCommon.h">
+      <Filter>src\Engine\Sprite</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Sprite\Sprite.h">
+      <Filter>src\Engine\Sprite</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Texture\TextureManager.h">
+      <Filter>src\Engine\Texture</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
