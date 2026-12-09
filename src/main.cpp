@@ -1,3 +1,4 @@
+﻿#include "Engine/Object3D/Object3D.h"
 #include "Engine/Sprite/Sprite.h"
 #include "Engine/Sprite/SpriteCommon.h"
 #include "Engine/Texture/TextureManager.h"
@@ -52,67 +53,6 @@
 #pragma warning(pop)
 
 using Microsoft::WRL::ComPtr;
-
-struct Vector2 {
-	float x;
-	float y;
-};
-
-struct Vector3 {
-	float x;
-	float y;
-	float z;
-};
-
-struct Vector4 {
-	float x;
-	float y;
-	float z;
-	float w;
-};
-
-struct Matrix4x4 {
-	float m[4][4];
-};
-
-struct Transform {
-	Vector3 scale;
-	Vector3 rotate;
-	Vector3 translate;
-};
-
-struct VertexData {
-	Vector4 position;
-	Vector2 texcoord;
-	Vector3 normal;
-};
-
-struct MaterialData {
-	std::string textureFilePath;
-};
-
-struct Material {
-	Vector4 color;
-	int32_t enableLighting;
-	float padding[3];
-	Matrix4x4 uvTransform;
-};
-
-struct TransformationMatrix {
-	Matrix4x4 WVP;
-	Matrix4x4 World;
-};
-
-struct DirectionalLight {
-	Vector4 color;
-	Vector3 direction;
-	float intensity;
-};
-
-struct ModelData {
-	std::vector<VertexData> vertices;
-	MaterialData material;
-};
 
 struct ChunkHeader {
 	char id[4];
@@ -774,7 +714,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	directX.Initialize(&window);
 	ComPtr<ID3D12Device> device = directX.GetDevice();
 	ComPtr<ID3D12GraphicsCommandList> commandList = directX.GetCommandList();
-	ComPtr<ID3D12DescriptorHeap> rtvDescriptorHeap = directX.GetRTVDescriptorHeap();
 	ComPtr<ID3D12DescriptorHeap> srvDescriptorHeap = CreateDescriptorHeap(device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, true);
 	HRESULT hr = S_OK;
 
@@ -827,19 +766,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	descriptionRootSignature.NumParameters = _countof(rootParameters);
 	descriptionRootSignature.pStaticSamplers = &staticSampler;
 	descriptionRootSignature.NumStaticSamplers = 1;
-
-	// --- モデル読み込み ---
-	ModelData modelData = LoadObjFile("resources", "plane.obj");
-	assert(!modelData.vertices.empty());
-
-	ComPtr<ID3D12Resource> vertexResource = CreateBufferResource(device.Get(), sizeof(VertexData) * modelData.vertices.size());
-
-	ComPtr<ID3D12Resource> materialResource = CreateBufferResource(device.Get(), sizeof(Material));
-	Material* materialData = nullptr;
-	materialResource->Map(0, nullptr, reinterpret_cast<void**>(&materialData));
-	materialData->color = { 1.0f, 1.0f, 1.0f, 1.0f };
-	materialData->enableLighting = true;
-	materialData->uvTransform = MakeIdentity4x4();
 
 	ComPtr<ID3DBlob> signatureBlob;
 	ComPtr<ID3DBlob> errorBlob;
@@ -912,11 +838,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		spriteCommon.Initialize(device.Get(), graphicsPipelineStateDesc);
 	}
 
-	D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
-	vertexBufferView.BufferLocation = vertexResource->GetGPUVirtualAddress();
-	vertexBufferView.SizeInBytes = UINT(sizeof(VertexData) * modelData.vertices.size());
-	vertexBufferView.StrideInBytes = sizeof(VertexData);
-
 	D3D12_VIEWPORT viewport{};
 	viewport.Width = static_cast<float>(kClientWidth);
 	viewport.Height = static_cast<float>(kClientHeight);
@@ -931,13 +852,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	scissorRect.right = kClientWidth;
 	scissorRect.bottom = kClientHeight;
 
-	ComPtr<ID3D12Resource> wvpResource = CreateBufferResource(device.Get(), sizeof(TransformationMatrix));
-	TransformationMatrix* wvpData = nullptr;
-	wvpResource->Map(0, nullptr, reinterpret_cast<void**>(&wvpData));
-	wvpData->WVP = MakeIdentity4x4();
-	wvpData->World = MakeIdentity4x4();
-
-	Transform transform{ { 0.25f, 0.25f, 0.25f },{ 0.0f, static_cast<float>(M_PI), 0.0f },{ 0.0f, 0.0f, -5.0f } };
 
 #ifdef USE_IMGUI
 	IMGUI_CHECKVERSION();
@@ -948,88 +862,6 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	ImGuiIO& io = ImGui::GetIO();
 	io.Fonts->Build();
 #endif
-
-	// テクスチャ読み込み
-	// OBJのMTLファイルで指定されたテクスチャを読み込む
-	DirectX::ScratchImage mipImages;
-	ComPtr<ID3D12Resource> textureResource;
-	ComPtr<ID3D12Resource> intermediateResource;
-
-	if (msg.message != WM_QUIT) {
-
-		// MTLからテクスチャパスを取得できたか確認
-		if (modelData.material.textureFilePath.empty()) {
-			MessageBoxA(
-				hwnd,
-				"MTLファイルからテクスチャのパスを取得できませんでした。",
-				"Error",
-				MB_OK
-			);
-
-			msg.message = WM_QUIT;
-
-		} else if (LoadTexture(
-			modelData.material.textureFilePath,
-			mipImages
-		)) {
-			const DirectX::TexMetadata& metadata =
-				mipImages.GetMetadata();
-
-			textureResource =
-				CreateTextureResource(device.Get(), metadata);
-
-			intermediateResource =
-				UploadTextureData(
-					textureResource.Get(),
-					mipImages,
-					device.Get(),
-					commandList.Get()
-				);
-
-			D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
-			srvDesc.Format = metadata.format;
-			srvDesc.Shader4ComponentMapping =
-				D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-			srvDesc.ViewDimension =
-				D3D12_SRV_DIMENSION_TEXTURE2D;
-			srvDesc.Texture2D.MipLevels =
-				static_cast<UINT>(metadata.mipLevels);
-
-			D3D12_CPU_DESCRIPTOR_HANDLE textureSrvHandleCPU =
-				GetCPUDescriptorHandle(
-					srvDescriptorHeap.Get(),
-					device->GetDescriptorHandleIncrementSize(
-						D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
-					),
-					1
-				);
-
-			device->CreateShaderResourceView(
-				textureResource.Get(),
-				&srvDesc,
-				textureSrvHandleCPU
-			);
-
-		} else {
-			MessageBoxA(
-				hwnd,
-				modelData.material.textureFilePath.c_str(),
-				"テクスチャの読み込みに失敗しました",
-				MB_OK
-			);
-
-			msg.message = WM_QUIT;
-		}
-	}
-
-	D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandleGPU = srvDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
-	textureSrvHandleGPU.ptr += device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
-	// --- モデルの頂点データを頂点バッファへコピー ---
-	VertexData* vertexData = nullptr;
-	vertexResource->Map(0, nullptr, reinterpret_cast<void**>(&vertexData));
-	std::memcpy(vertexData, modelData.vertices.data(), sizeof(VertexData) * modelData.vertices.size());
-	vertexResource->Unmap(0, nullptr);
 
 	// 深度バッファを生成する関数を呼び出し、戻り値を受け取る
 	ComPtr<ID3D12Resource> depthStencilResource = CreateDepthStencilTextureResource(device.Get(), kClientWidth, kClientHeight);
@@ -1072,7 +904,12 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 
 	TextureManager textureManager;
 	textureManager.Initialize(device.Get(), commandList.Get(), srvDescriptorHeap.Get(),
-		LoadTexture, CreateTextureResource, UploadTextureData, 2);
+		LoadTexture, CreateTextureResource, UploadTextureData, 1);
+	ModelManager modelManager;
+	modelManager.Initialize(device.Get(), &textureManager, LoadObjFile, CreateBufferResource);
+	Object3D objects[3];
+	const char* modelNames[] = { "plane.obj", "axis.obj" };
+	int selectedModels[3] = { 0, 1, 0 };
 	Sprite sprite1, sprite2, sprite3;
 	const float screenWidth = static_cast<float>(kClientWidth);
 	const float screenHeight = static_cast<float>(kClientHeight);
@@ -1081,6 +918,15 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	float position3[2] = { 30.0f, 300.0f };
 	float crop[4] = {};
 	if (msg.message != WM_QUIT) {
+		modelManager.Load("resources", modelNames[0]);
+		modelManager.Load("resources", modelNames[1]);
+		for (int i = 0; i < 3; ++i) {
+			objects[i].Initialize(device.Get(), CreateBufferResource);
+			objects[i].SetModel(modelManager.Load("resources", modelNames[selectedModels[i]]));
+			objects[i].SetPosition({ static_cast<float>(i - 1) * 1.5f, 0.0f, -5.0f });
+			objects[i].GetTransform().scale = { 0.25f, 0.25f, 0.25f };
+			objects[i].GetTransform().rotate = { 0.0f, static_cast<float>(M_PI), 0.0f };
+		}
 		sprite1.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
 		sprite2.Initialize(device.Get(), &textureManager, "resources/monsterBall.png", CreateBufferResource);
 		sprite3.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
@@ -1106,10 +952,22 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 
 
 		ImGui::Begin("Model Settings");
-		ImGui::SliderFloat3("Model Scale", &transform.scale.x, 0.1f, 5.0f);
-		ImGui::SliderFloat3("Model Rotate", &transform.rotate.x, -float(M_PI), float(M_PI));
-		ImGui::SliderFloat3("Model Translate", &transform.translate.x, -10.0f, 10.0f);
-		ImGui::ColorEdit4("Model Color", &materialData->color.x); // リアルタイムなマテリアル色変更
+		ImGui::Text("Object Count: 3");
+		ImGui::Text("Loaded Models: %u", static_cast<unsigned int>(modelManager.GetModelCount()));
+		for (int i = 0; i < 3; ++i) {
+			ImGui::PushID(i);
+			ImGui::Text("Object %d", i + 1);
+			if (ImGui::Combo("Model", &selectedModels[i], modelNames, 2)) {
+				objects[i].SetModel(modelManager.Load("resources", modelNames[selectedModels[i]]));
+			}
+			auto& t = objects[i].GetTransform();
+			ImGui::DragFloat3("Position", &t.translate.x, 0.05f);
+			ImGui::DragFloat3("Rotation", &t.rotate.x, 0.02f);
+			ImGui::DragFloat3("Scale", &t.scale.x, 0.01f, 0.01f, 5.0f);
+			ImGui::ColorEdit4("Color", &objects[i].GetColor().x);
+			ImGui::Separator();
+			ImGui::PopID();
+		}
 		ImGui::End();
 
 		ImGui::Begin("Debug Camera");
@@ -1127,24 +985,18 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		ImGui::DragFloat2("Sprite 3 Position", position3, 1.0f);
 		ImGui::DragFloat4("Texture Rect", crop, 1.0f);
 		ImGui::Text("Sprite Count: 3");
-		ImGui::Text("Loaded Sprite Textures: %u", static_cast<unsigned int>(textureManager.GetTextureCount()));
+		ImGui::Text("Loaded Textures: %u", static_cast<unsigned int>(textureManager.GetTextureCount()));
 		ImGui::End();
 #endif
 
 		// 毎フレームの描画前処理をクラスにまとめる
 		directX.PreDraw(dsvHandle);
 
-		// 3Dオブジェクトの行列更新
-		Matrix4x4 worldMatrix = MakeAffineMatrix(
-			transform.scale, transform.rotate, transform.translate);
-		Matrix4x4 viewMatrix = ConvertMatrix(debugCamera.GetViewMatrix());
-		Matrix4x4 projectionMatrix = ConvertMatrix(debugCamera.GetProjectionMatrix());
-		Matrix4x4 worldViewProjectionMatrix = Multiply(
-			worldMatrix, Multiply(viewMatrix, projectionMatrix));
-		wvpData->WVP = worldViewProjectionMatrix;
-		wvpData->World = worldMatrix;
-		// 回転
-		//transform.rotate.y += 0.0025f;
+		const Matrix4x4 viewMatrix = ConvertMatrix(debugCamera.GetViewMatrix());
+		const Matrix4x4 projectionMatrix = ConvertMatrix(debugCamera.GetProjectionMatrix());
+		for (auto& object : objects) {
+			object.Update(viewMatrix, projectionMatrix);
+		}
 
 		ID3D12DescriptorHeap* descriptorHeaps[] = { srvDescriptorHeap.Get() };
 		commandList->SetDescriptorHeaps(1, descriptorHeaps);
@@ -1155,15 +1007,11 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		commandList->SetPipelineState(graphicsPipelineState.Get());
 
 		// 1. 3Dモデルの描画
-		commandList->IASetVertexBuffers(0, 1, &vertexBufferView);
 		commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		commandList->SetGraphicsRootConstantBufferView(0, materialResource->GetGPUVirtualAddress());
-		commandList->SetGraphicsRootConstantBufferView(1, wvpResource->GetGPUVirtualAddress());
-		// MTLのmap_Kdで指定されたテクスチャを設定
-		commandList->SetGraphicsRootDescriptorTable(2, textureSrvHandleGPU);
 		commandList->SetGraphicsRootConstantBufferView(3, directionalLightResource->GetGPUVirtualAddress());
-		// 描画する頂点数はModelDataの頂点数
-		commandList->DrawInstanced(UINT(modelData.vertices.size()), 1, 0, 0);
+		for (const auto& object : objects) {
+			object.Draw(commandList.Get());
+		}
 
 		// 2. 2Dスプライトの描画
 		sprite1.SetPosition({ position1[0], position1[1] });

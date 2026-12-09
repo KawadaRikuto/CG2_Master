@@ -149,4 +149,23 @@
       <UniqueIdentifier>{60e8c9c6-389b-46bf-8542-d58cd27adfdd}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
+  <ItemGroup>
+    <Filter Include="src\Engine\Model">
+      <UniqueIdentifier>{1c4256dd-73ff-40a6-9047-ddec28800c1b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Engine\Object3D">
+      <UniqueIdentifier>{99ea4fee-55ee-418a-9002-6c8b7cb362c2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Engine\Object3D\Object3D.h">
+      <Filter>src\Engine\Object3D</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Model\ModelManager.h">
+      <Filter>src\Engine\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Model\ModelTypes.h">
+      <Filter>src\Engine\Model</Filter>
+    </ClInclude>
+  </ItemGroup>
 </Project>
