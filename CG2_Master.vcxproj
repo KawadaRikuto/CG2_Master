@@ -242,4 +242,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="src\Engine\Model\ModelManager.h" />
     <ClInclude Include="src\Engine\Object3D\Object3D.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Engine\Particle\Particle.h" />
+  </ItemGroup>
 </Project>

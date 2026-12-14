@@ -1,5 +1,7 @@
 ﻿#pragma once
 #include "../Model/ModelManager.h"
+#include "../Camera/DebugCamera.h"
+#include <cstring>
 
 // Existing math functions in main.cpp.
 Matrix4x4 MakeIdentity4x4();
@@ -18,6 +20,14 @@ public:
     Vector4& GetColor() { return color_; }
     const Matrix4x4& GetWorldMatrix() const { return matrices_.World; }
 
+    void SetCamera(const DebugCamera* camera) { camera_ = camera; }
+    void Update() {
+        if (!camera_) return;
+        Matrix4x4 view{}, projection{};
+        std::memcpy(view.m, &camera_->GetViewMatrix(), sizeof(view.m));
+        std::memcpy(projection.m, &camera_->GetProjectionMatrix(), sizeof(projection.m));
+        Update(view, projection);
+    }
     void Update(const Matrix4x4& view, const Matrix4x4& projection) {
         matrices_.World = MakeAffineMatrix(transform_.scale, transform_.rotate, transform_.translate);
         matrices_.WVP = Multiply(matrices_.World, Multiply(view, projection));
@@ -46,6 +56,7 @@ private:
         std::memcpy(mapped, data, bytes);
         resource->Unmap(0, nullptr);
     }
+    const DebugCamera* camera_ = nullptr;
     const ModelManager::Model* model_ = nullptr;
     Transform transform_{{1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     Vector4 color_{1.0f, 1.0f, 1.0f, 1.0f};

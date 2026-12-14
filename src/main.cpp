@@ -1,5 +1,6 @@
 ﻿#include "Engine/Object3D/Object3D.h"
 #include "Engine/Sprite/Sprite.h"
+#include "Engine/Particle/Particle.h"
 #include "Engine/Sprite/SpriteCommon.h"
 #include "Engine/Texture/TextureManager.h"
 #pragma warning(push)
@@ -911,6 +912,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 	const char* modelNames[] = { "plane.obj", "axis.obj" };
 	int selectedModels[3] = { 0, 1, 0 };
 	Sprite sprite1, sprite2, sprite3;
+	Particle particle;
 	const float screenWidth = static_cast<float>(kClientWidth);
 	const float screenHeight = static_cast<float>(kClientHeight);
 	float position1[2] = { 30.0f, 30.0f };
@@ -927,6 +929,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 			objects[i].GetTransform().scale = { 0.25f, 0.25f, 0.25f };
 			objects[i].GetTransform().rotate = { 0.0f, static_cast<float>(M_PI), 0.0f };
 		}
+		particle.Initialize(device.Get(), &textureManager, CreateBufferResource);
 		sprite1.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
 		sprite2.Initialize(device.Get(), &textureManager, "resources/monsterBall.png", CreateBufferResource);
 		sprite3.Initialize(device.Get(), &textureManager, "resources/uvChecker.png", CreateBufferResource);
@@ -939,10 +942,23 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 
 	DebugCamera debugCamera;
 	debugCamera.Initialize(kClientWidth, kClientHeight, hwnd);
+	for (auto& object : objects) object.SetCamera(&debugCamera);
+	particle.SetCamera(&debugCamera);
+	particle.SetEmitterPosition({0.0f, -0.8f, -4.0f});
+	auto previousTime = std::chrono::steady_clock::now();
 
 	// メインループ：Windowクラスにメッセージ処理を任せる
 	while (!window.ProcessMessage() && msg.message != WM_QUIT) {
 		input->Update();
+		unsigned char cameraKeys[256]{};
+		for (unsigned int i = 0; i < 256; ++i) {
+			if (input->PushKey(static_cast<BYTE>(i))) cameraKeys[i] = 0x80;
+		}
+		debugCamera.Update(cameraKeys);
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = std::chrono::duration<float>(now - previousTime).count();
+		previousTime = now;
+		if (input->TriggerKey(DIK_SPACE)) particle.Emit(24);
 
 #ifdef USE_IMGUI
 		ImGui_ImplDX12_NewFrame();
@@ -971,7 +987,14 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		ImGui::End();
 
 		ImGui::Begin("Debug Camera");
-		const DirectX::XMFLOAT3& cameraPosition = debugCamera.GetTranslation();
+		DirectX::XMFLOAT3 cameraPosition = debugCamera.GetTranslation();
+		if (ImGui::DragFloat3("Camera XYZ", &cameraPosition.x, 0.05f)) {
+			debugCamera.SetTranslation(cameraPosition.x, cameraPosition.y, cameraPosition.z);
+		}
+		if (ImGui::Button("Reset Camera")) {
+			debugCamera.SetTranslation(0.0f, 0.0f, -10.0f);
+			debugCamera.SetRotation(0.0f, 0.0f, 0.0f);
+		}
 		const DirectX::XMFLOAT3& cameraRotation = debugCamera.GetRotation();
 		ImGui::Text("Position: %.2f, %.2f, %.2f", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 		ImGui::Text("Rotation: %.2f, %.2f, %.2f", cameraRotation.x, cameraRotation.y, cameraRotation.z);
@@ -979,6 +1002,13 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		ImGui::Text("Rotate: Arrow Q/E or Right Mouse Drag");
 		ImGui::End();
 
+		ImGui::Begin("Particle Settings");
+		auto emitter = particle.GetEmitterPosition();
+		if (ImGui::DragFloat3("Emitter XYZ", &emitter.x, 0.05f)) particle.SetEmitterPosition(emitter);
+		if (ImGui::Button("Emit 24")) particle.Emit(24);
+		ImGui::Text("Active Particles: %u", particle.GetActiveCount());
+		ImGui::Text("Space: Emit");
+		ImGui::End();
 		ImGui::Begin("Sprite Controller");
 		ImGui::DragFloat2("Sprite 1 Position", position1, 1.0f);
 		ImGui::DragFloat2("Sprite 2 Position", position2, 1.0f);
@@ -992,11 +1022,8 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		// 毎フレームの描画前処理をクラスにまとめる
 		directX.PreDraw(dsvHandle);
 
-		const Matrix4x4 viewMatrix = ConvertMatrix(debugCamera.GetViewMatrix());
-		const Matrix4x4 projectionMatrix = ConvertMatrix(debugCamera.GetProjectionMatrix());
-		for (auto& object : objects) {
-			object.Update(viewMatrix, projectionMatrix);
-		}
+		for (auto& object : objects) object.Update();
+		particle.Update(dt, screenWidth, screenHeight);
 
 		ID3D12DescriptorHeap* descriptorHeaps[] = { srvDescriptorHeap.Get() };
 		commandList->SetDescriptorHeaps(1, descriptorHeaps);
@@ -1023,6 +1050,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPSTR, _In
 		sprite3.Update(screenWidth, screenHeight);
 		spriteCommon.PreDraw(commandList.Get());
 		commandList->SetGraphicsRootConstantBufferView(3, directionalLightResource->GetGPUVirtualAddress());
+		particle.Draw(commandList.Get());
 		sprite1.Draw(commandList.Get());
 		sprite2.Draw(commandList.Get());
 		sprite3.Draw(commandList.Get());

@@ -168,4 +168,14 @@
       <Filter>src\Engine\Model</Filter>
     </ClInclude>
   </ItemGroup>
+  <ItemGroup>
+    <Filter Include="src\Engine\Particle">
+      <UniqueIdentifier>{2ff1a0c8-eec8-4c6e-aa32-ebffc762ee34}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Engine\Particle\Particle.h">
+      <Filter>src\Engine\Particle</Filter>
+    </ClInclude>
+  </ItemGroup>
 </Project>
